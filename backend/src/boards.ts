@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { type Env, requireBoardMember } from './middleware.js'
-import { addMember, deleteBoard, findProfileByEmail, getBoard, insertBoard, insertObject, listBoards, listObjects, renameBoard } from './storage.js'
+import { onlineUserIds } from './presence.js'
+import { addMember, deleteBoard, findProfileByEmail, getBoard, insertBoard, listBoards, listObjects, renameBoard } from './storage.js'
 
 // REST routes for the boards and for the objects on one board.
 // Who is logged in is already checked in index.ts (requireLogin).
@@ -10,7 +11,9 @@ export const boards = new Hono<Env>()
 boards.use('/:id/*', requireBoardMember)
 
 boards.get('/', async (c) => {
-  return c.json(await listBoards(c.get('user').id))
+  // online: the ids of the members who have the board open right now, for the green ring.
+  const list = await listBoards(c.get('user').id)
+  return c.json(list.map(board => ({ ...board, online: onlineUserIds(board.id) })))
 })
 
 boards.post('/', async (c) => {
@@ -57,14 +60,4 @@ boards.get('/:id/objects', async (c) => {
   const boardId = c.req.param('id')
   if (!(await getBoard(boardId))) return c.json({ error: 'Board not found' }, 404)
   return c.json(await listObjects(boardId))
-})
-
-boards.post('/:id/objects', async (c) => {
-  const boardId = c.req.param('id')
-  const object = await c.req.json()
-  if (typeof object.id !== 'string') return c.json({ error: 'Object needs an id' }, 400)
-  if (!(await getBoard(boardId))) return c.json({ error: 'Board not found' }, 404)
-  const created = await insertObject(boardId, object)
-  if (!created) return c.json({ error: 'An object with this id already exists' }, 409)
-  return c.json(created, 201)
 })

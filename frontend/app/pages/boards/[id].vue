@@ -11,9 +11,11 @@ const VARIANTS: Record<BoardObject['type'], Component> = {
   'circle': CircleShape,
 }
 
-const { objects, load, addObject, resizeObject, updateText, updateStyle } = useBoard()
+const { objects, load, leave, addObject, resizeObject, updateText, updateStyle } = useBoard()
+const { lockedBy, follow, moveCursor, hideCursor, select } = usePresence()
 const board = await useBoards().getBoard(useRoute().params.id as string)
 if (board) await load(board.id)
+onBeforeUnmount(leave)
 
 // Local UI state of this user; it is not part of the shared board state.
 const scale = ref(1)
@@ -23,6 +25,28 @@ const editingId = ref<string | null>(null)
 
 const gesture = useObjectGesture(scale)
 useShortcuts(selectedId, editingId)
+useViewportSync(offset, scale)
+
+// The others see what I selected, and it is locked for them.
+watch(selectedId, id => select(id))
+
+// Two people clicked the same object at once and the other one was first: let go of it.
+watch(() => selectedId.value && lockedBy(selectedId.value), (locked) => {
+  if (!locked) return
+  selectedId.value = null
+  editingId.value = null
+})
+
+// My own scrolling or dragging of the canvas ends following someone.
+function onCanvasDown() {
+  selectedId.value = null
+  follow(null)
+}
+
+// The others see my cursor in canvas coordinates, so it sits on the same spot for them at any zoom.
+function onPointerMove(event: PointerEvent) {
+  moveCursor((event.clientX - offset.value.x) / scale.value, (event.clientY - offset.value.y) / scale.value)
+}
 
 const selectedObject = computed(() => objects.value.find(object => object.id === selectedId.value))
 
@@ -35,7 +59,9 @@ const contextBarPosition = computed(() => {
   return { left: `${left}px`, top: `${top}px` }
 })
 
+// What someone else has selected is locked: only one person edits an object at a time.
 function onGrab(object: BoardObject, event: PointerEvent, mode: GestureMode) {
+  if (lockedBy(object.id)) return
   selectedId.value = object.id
   if (editingId.value !== object.id) gesture.start(event, object, mode)
 }
@@ -49,6 +75,7 @@ function onAdd(template: ObjectTemplate) {
 }
 
 function onEdit(object: BoardObject) {
+  if (lockedBy(object.id)) return
   selectedId.value = object.id
   if ('text' in object) editingId.value = object.id
 }
@@ -62,7 +89,14 @@ function onEdit(object: BoardObject) {
     </Button>
   </div>
   <div v-else>
-    <InfiniteCanvas v-model:scale="scale" v-model:offset="offset" @pointerdown="selectedId = null">
+    <InfiniteCanvas
+      v-model:scale="scale"
+      v-model:offset="offset"
+      @pointerdown="onCanvasDown"
+      @wheel="follow(null)"
+      @pointermove="onPointerMove"
+      @pointerleave="hideCursor"
+    >
       <component
         :is="VARIANTS[object.type]"
         v-for="object in objects"
@@ -76,6 +110,7 @@ function onEdit(object: BoardObject) {
         @text="(text: string) => updateText(object.id, text)"
         @resize="(rect: Rect) => resizeObject(object.id, rect)"
       />
+      <PresenceLayer :scale="scale" />
     </InfiniteCanvas>
     <ObjectContextBar
       v-if="selectedObject"
@@ -84,6 +119,7 @@ function onEdit(object: BoardObject) {
       @change="changes => updateStyle(selectedObject!.id, changes)"
     />
     <ObjectToolbar @add="onAdd" />
+    <PresenceAvatars />
     <NuxtLink
       to="/"
       aria-label="Back to all boards"
