@@ -12,7 +12,7 @@ const VARIANTS: Record<BoardObject['type'], Component> = {
   'circle': CircleShape,
 }
 
-const { objects, load, close, addObject, resizeObject, updateText, updateStyle } = useBoard()
+const { objects, load, close, addObject, addSummary, resizeObject, updateText, updateStyle } = useBoard()
 const { peers, followingId, sendCursor, hideCursor, sendViewport, sendSelection, follow } = usePresence()
 const board = await useBoards().getBoard(useRoute().params.id as string)
 if (board) await load(board.id)
@@ -45,7 +45,8 @@ const lockedIds = computed(() => new Set(Object.values(peers.value).map(peer => 
 function onGrab(object: BoardObject, event: PointerEvent, mode: GestureMode) {
   if (lockedIds.value.has(object.id)) return
   selectedId.value = object.id
-  if (editingId.value !== object.id) gesture.start(event, object, mode)
+  // A right click opens the menu; only the left button drags.
+  if (event.button === 0 && editingId.value !== object.id) gesture.start(event, object, mode)
 }
 
 // New objects appear in the middle of the visible area and open straight into editing if they have text.
@@ -115,6 +116,7 @@ function onEdit(object: BoardObject) {
         @edit="onEdit(object)"
         @edit-end="editingId = null"
         @text="(text: string) => updateText(object.id, text)"
+        @summarize="object.type === 'sticky-note' && addSummary(board.id, object)"
         @resize="(rect: Rect) => resizeObject(object.id, rect)"
       />
       <RemoteSelections />

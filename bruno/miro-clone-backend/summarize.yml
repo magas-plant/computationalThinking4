@@ -1,0 +1,21 @@
+info:
+  name: Summarize
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: http://localhost:3001/boards/:id/summary
+  params:
+    - name: id
+      value: board-from-bruno
+      type: path
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "text": "Drei von fünf finden den Export nicht, weil er im Menü unter „Datei“ steckt."
+      }

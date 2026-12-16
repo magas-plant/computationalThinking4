@@ -1,4 +1,4 @@
-import type { BoardObject, ObjectTemplate, Rect, StyleChanges, TextObject } from '~/types/canvas-object'
+import type { BoardObject, ObjectTemplate, Rect, StickyNoteObject, StyleChanges, TextObject } from '~/types/canvas-object'
 import type { ObjectCommand } from '~/types/live'
 
 const TEXT_DEFAULTS = { text: '', fontSize: FONT_SIZES.M, bold: false }
@@ -71,6 +71,20 @@ export function useBoard() {
     return id
   }
 
+  // The answer takes a moment, so the new note appears right away and gets its text later.
+  async function addSummary(boardId: string, source: StickyNoteObject) {
+    const id = crypto.randomUUID()
+    const x = source.x + source.width + GRID_SIZE
+    insert({ ...source, id, x, height: DEFAULTS['sticky-note'].height, text: 'Fasse zusammen …' })
+    try {
+      const { summary } = await api<{ summary: string }>(`/boards/${boardId}/summary`, { method: 'POST', body: { text: source.text } })
+      updateText(id, summary)
+    }
+    catch {
+      updateText(id, 'Das Zusammenfassen hat nicht geklappt.')
+    }
+  }
+
   function removeObject(id: string) {
     change({ type: 'delete', id })
   }
@@ -97,5 +111,5 @@ export function useBoard() {
     updateObject(id, changes)
   }
 
-  return { objects: readonly(objects), load, close, addObject, addCopy, removeObject, moveObject, resizeObject, updateText, updateStyle }
+  return { objects: readonly(objects), load, close, addObject, addCopy, addSummary, removeObject, moveObject, resizeObject, updateText, updateStyle }
 }
